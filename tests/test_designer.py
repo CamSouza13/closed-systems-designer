@@ -95,3 +95,11 @@ def test_hydroponic_matches_hydroloop():
 def test_invalid_input_is_rejected(fn, kwargs):
     with pytest.raises(RuntimeError):
         js(fn, **kwargs)
+
+
+def test_every_system_has_a_method_statement():
+    script = "const D=require(process.argv[1]);console.log(JSON.stringify(D.methods))"
+    out = subprocess.run(["node", "-e", script, str(WEB / "designer.js")], capture_output=True, text=True, check=True)
+    methods = json.loads(out.stdout)
+    assert set(methods) == {"crew", "ras", "aquaponics", "hydroponic"}
+    assert all(len(v) >= 3 and all(isinstance(m, str) and m.endswith(".") for m in v) for v in methods.values())

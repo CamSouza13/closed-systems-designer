@@ -128,6 +128,24 @@
     return out;
   }
 
-  var api = { crew: crew, ras: ras, aquaponics: aquaponics, hydroponic: hydroponic, stoichiometry: stoichiometry };
+  /* Method statements printed in the design report, one list per system. */
+  var methods = {
+    crew: ["Gas exchange per gram of dry biomass follows from the stoichiometry of forming biomass of composition CHxOyNz from carbon dioxide, water, and the chosen nitrogen source.",
+      "Required area is crew demand divided by exchange per square metre. Oxygen, carbon dioxide, and food are sized separately.",
+      "Closure is the supplied fraction of demand at the available area, capped at 1."],
+    ras: ["TAN production = feed x protein fraction x nitrogen not retained x 0.16 g N per g protein x 1.2 g TAN per g N (Losordo and DeLong 2015).",
+      "Biofilter flow = TAN load / (removal efficiency x tank TAN limit). Media volume = TAN load / volumetric conversion rate.",
+      "Nitrification oxygen and alkalinity follow from NH4+ + 2 O2 -> NO3- + 2 H+ + H2O, with 1 mol CaCO3 neutralizing 2 mol H+.",
+      "Oxygen demand, carbon dioxide production, and solids production use per-feed coefficients. The defaults are the design values of Ebeling and Timmons (2012).",
+      "Steady-state nitrate-nitrogen = nitrogen nitrified / water exchange."],
+    aquaponics: ["Nitrogen released = feed x protein fraction x 0.16 g N per g protein x fraction not retained by fish.",
+      "Plant uptake per square metre = dry biomass productivity x nitrogen fraction of dry biomass.",
+      "Balancing area = nitrogen available to plants / uptake per square metre."],
+    hydroponic: ["Daily light integral = PPFD x photoperiod x 3600 / 1e6.",
+      "Lighting energy = light delivered / (lamp efficacy x delivery efficiency).",
+      "Dry biomass = daily light integral x absorbed fraction x radiation use efficiency. The relation is linear in light.",
+      "Water lost as vapor or leaks = make-up water minus water in the harvest minus discharge."]
+  };
+  var api = { crew: crew, ras: ras, aquaponics: aquaponics, hydroponic: hydroponic, stoichiometry: stoichiometry, methods: methods, version: "0.1.0" };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Designer = api;
 })(typeof self !== "undefined" ? self : this);

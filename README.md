@@ -15,6 +15,10 @@ Status: version 0.1.0. Not hosted. Open `web/index.html` locally, or serve the `
 
 Each tab has a Load example values button. The page states which example values come from a published source and which are arbitrary.
 
+## Design report
+
+Print design report produces a document with the project name, the balance, warnings, every input entered, the inputs left blank, the method for that system, and the limits of the calculation. Use the browser's print dialog to save it as a PDF.
+
 ## How it is checked
 
 `web/designer.js` is a JavaScript port of functions in the `closedloop`, `rasbudget`, and `hydroloop` Python packages. `tests/test_designer.py` runs it under Node and compares every output with the Python function it ports. The recirculating aquaculture tab reproduces the published flow of 2,453,333 litres per day for the Losordo and DeLong example.

@@ -20,6 +20,8 @@
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .note { border-left: 3px solid currentColor; padding: 6px 12px; margin: 16px 0; opacity: .85; font-size: 14px; }
   #error { font-weight: 600; margin: 8px 0; } small { opacity: .75; } ul.warn li { margin-bottom: 4px; }
+  label.wide { display: block; margin: 12px 0 0; } label.wide input { width: 100%; max-width: 420px; }
+  @media print { .tabs, form, .actions, label.wide, #source, h1, body > p { display: none !important; } #report .rtitle { font-size: 20px; margin-top: 0; } }
 </style>
 </head>
 <body>
@@ -27,7 +29,8 @@
 <p>Steady-state mass balances for four kinds of system. Pick a system, enter what is known, and read the balance and its warnings. All rates are per day. Everything runs in the browser.</p>
 <div class="tabs" role="tablist" id="tabs"></div>
 <form id="f" onsubmit="return false"></form>
-<div class="actions"><button id="go">Calculate</button><button id="example">Load example values</button></div>
+<label class="wide">Project name for the report <small>(optional)</small><input id="project" type="text"></label>
+<div class="actions"><button id="go">Calculate</button><button id="example">Load example values</button><button id="print">Print design report</button></div>
 <div id="error" role="alert"></div>
 <div id="out"></div>
 <p class="note" id="source"></p>
@@ -94,10 +97,23 @@ function calc() {
     .map(k => "<tr><td>" + LABELS[k][0] + '</td><td class="num">' + fmt(r[k]) + "</td><td>" + LABELS[k][1] + "</td></tr>");
   let html = "<h2>Balance</h2><table><thead><tr><th>Quantity</th><th>Value</th><th>Unit</th></tr></thead><tbody>" + rows.join("") + "</tbody></table>";
   html += "<h2>Warnings</h2><ul class='warn'>" + (r.warnings.length ? r.warnings.map(w => "<li>" + w + "</li>").join("") : "<li>None.</li>") + "</ul>";
+  const inputs = read(), fields = SYSTEMS[current].fields;
+  const given = fields.filter(f => inputs[f.name] !== null && inputs[f.name] !== undefined && inputs[f.name] !== "");
+  const blank = fields.filter(f => f.opt && !f.options && (inputs[f.name] === null));
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const project = document.getElementById("project").value.trim();
+  html = '<div id="report"><h2 class="rtitle">' + esc(SYSTEMS[current].title) + " design report" + (project ? ": " + esc(project) : "") + "</h2>" +
+    '<p class="note">' + new Date().toISOString().slice(0, 10) + ". Closed biological system designer " + Designer.version + ".</p>" + html +
+    "<h2>Inputs</h2><table><thead><tr><th>Input</th><th>Value</th></tr></thead><tbody>" +
+    given.map(f => "<tr><td>" + esc(f.label) + '</td><td class="num">' + esc(inputs[f.name]) + "</td></tr>").join("") + "</tbody></table>" +
+    (blank.length ? '<p class="note">Left blank: ' + blank.map(f => esc(f.label)).join("; ") + ".</p>" : "") +
+    "<h2>Method</h2><ol>" + Designer.methods[current].map(m => "<li>" + esc(m) + "</li>").join("") + "</ol>" +
+    "<h2>Limits</h2><p>Steady state only. The report gives first estimates for sizing. It does not cover dynamics, start-up, failure cases, hydraulics, or equipment selection. Every input is the responsibility of the person who entered it.</p></div>";
   out.innerHTML = html;
 }
 tabs.addEventListener("click", e => { const k = e.target.dataset.k; if (k) { current = k; build(); } });
 document.getElementById("go").addEventListener("click", calc);
+document.getElementById("print").addEventListener("click", () => { calc(); if (document.getElementById("report")) window.print(); });
 document.getElementById("example").addEventListener("click", () => { const ex = SYSTEMS[current].example; for (const el of form.elements) if (el.name && el.tagName !== "SELECT") el.value = ex[el.name] ?? ""; calc(); });
 build();
 </script>
