@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closed biological system designer</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 8px; } h2 { font-size: 1.1rem; margin: 28px 0 8px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
+  .tabs button[aria-selected="true"] { font-weight: 700; border-width: 2px; }
+  form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 20px; }
+  label { display: block; font-size: 14px; }
+  input, select { font: inherit; padding: 6px 8px; width: 100%; box-sizing: border-box; margin-top: 2px; }
+  button { font: inherit; padding: 7px 14px; cursor: pointer; }
+  .actions { margin: 16px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid rgba(128,128,128,.35); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { border-left: 3px solid currentColor; padding: 6px 12px; margin: 16px 0; opacity: .85; font-size: 14px; }
+  #error { font-weight: 600; margin: 8px 0; } small { opacity: .75; } ul.warn li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<h1>Closed biological system designer</h1>
+<p>Steady-state mass balances for four kinds of system. Pick a system, enter what is known, and read the balance and its warnings. All rates are per day. Everything runs in the browser.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<form id="f" onsubmit="return false"></form>
+<div class="actions"><button id="go">Calculate</button><button id="example">Load example values</button></div>
+<div id="error" role="alert"></div>
+<div id="out"></div>
+<p class="note" id="source"></p>
+<p class="note">Results are first estimates from steady-state balances. They do not replace a dynamic model, a pilot trial, or engineering design.</p>
+<script src="designer.js"></script>
+<script>
+const F = (name, label, opt, extra) => Object.assign({ name, label, opt: !!opt }, extra || {});
+const SYSTEMS = {
+  crew: { title: "Crew life support", fn: "crew", fields: [
+    F("crew", "Crew members"), F("o2_demand_kg", "Oxygen demand, kg per crew member"), F("co2_output_kg", "Carbon dioxide output, kg per crew member"),
+    F("biomass_g_m2", "Crop dry biomass productivity, g per m2"), F("harvest_index", "Harvest index, 0 to 1", true), F("food_demand_kg", "Dry food demand, kg per crew member", true),
+    F("area_m2", "Available growing area, m2", true), F("biomass_h", "Biomass hydrogen per carbon", true), F("biomass_o", "Biomass oxygen per carbon", true), F("biomass_n", "Biomass nitrogen per carbon", true),
+    F("nitrogen_source", "Nitrogen source", true, { options: ["ammonium", "nitrate"] })],
+    example: { crew: 4, o2_demand_kg: 0.818, co2_output_kg: 1.04, biomass_g_m2: 23 },
+    source: "Example: oxygen demand 0.818 kg and carbon dioxide output 1.04 kg per crew member are NASA baseline values as cited in Frontiers in Space Technologies (2024), doi:10.3389/frspt.2024.1461389. Wheat biomass of 23 g per m2 is the lower end of the range in NASA/TM-20205008832. The crew size is arbitrary." },
+  ras: { title: "Recirculating aquaculture", fn: "ras", fields: [
+    F("feed_kg_day", "Feed, kg"), F("protein_fraction", "Feed protein fraction, 0 to 1"), F("n_waste_fraction", "Feed nitrogen not retained by fish, 0 to 1"),
+    F("tank_tan_mg_l", "Tank TAN limit, mg/L"), F("removal_efficiency", "Biofilter removal per pass, 0 to 1"), F("vtr_g_m3_day", "Biofilter conversion rate, g TAN per m3 media"),
+    F("passive_nitrification_fraction", "Passive nitrification fraction", true), F("effluent_l_day", "Water exchange, L", true), F("nitrate_limit_mg_l", "Nitrate-nitrogen limit, mg/L", true),
+    F("o2_per_feed_fish", "Fish oxygen use, kg per kg feed (default 0.25)", true), F("o2_per_feed_nitrifiers", "Nitrifier oxygen use, kg per kg feed (default 0.12)", true),
+    F("o2_per_feed_heterotrophs", "Heterotroph oxygen use, kg per kg feed (default 0.13)", true), F("tss_per_feed", "Solids produced, kg per kg feed (default 0.25)", true)],
+    example: { feed_kg_day: 60, protein_fraction: 0.4, n_waste_fraction: 0.5, tank_tan_mg_l: 1.5, removal_efficiency: 0.5, vtr_g_m3_day: 350, passive_nitrification_fraction: 0.2, effluent_l_day: 5000 },
+    source: "Example: the worked case of Losordo and DeLong, Global Seafood Alliance Advocate (2015). Default oxygen, carbon dioxide, and solids coefficients are the design values of Ebeling and Timmons (2012), doi:10.1002/9781118250105.ch11." },
+  aquaponics: { title: "Aquaponics", fn: "aquaponics", fields: [
+    F("feed_kg_day", "Feed, kg"), F("protein_fraction", "Feed protein fraction, 0 to 1"), F("n_waste_fraction", "Feed nitrogen not retained by fish, 0 to 1"),
+    F("plant_biomass_g_m2_day", "Plant dry biomass productivity, g per m2"), F("plant_n_fraction", "Nitrogen fraction of plant dry biomass, 0 to 1"),
+    F("available_fraction", "Share of released nitrogen reaching plants", true), F("plant_area_m2", "Plant growing area, m2", true)],
+    example: { feed_kg_day: 2, protein_fraction: 0.4, n_waste_fraction: 0.5, plant_biomass_g_m2_day: 8, plant_n_fraction: 0.04, available_fraction: 0.8, plant_area_m2: 100 },
+    source: "Example values are arbitrary and chosen for round numbers. They describe no real system. Plant nitrogen content and productivity must come from measurement." },
+  hydroponic: { title: "Hydroponics", fn: "hydroponic", fields: [
+    F("ppfd_umol_m2_s", "Light level (PPFD), umol per m2 per s"), F("photoperiod_h", "Photoperiod, hours"), F("lamp_efficacy_umol_per_j", "Lamp efficacy, umol per joule"),
+    F("rue_g_per_mol", "Radiation use efficiency, g dry biomass per mol"), F("absorbed_fraction", "Fraction of light absorbed by the canopy", true), F("delivery_efficiency", "Share of emitted light reaching the canopy", true),
+    F("growing_area_m2", "Growing area, m2", true), F("makeup_l", "Make-up water over the period, L", true), F("fresh_harvest_kg", "Fresh harvest over the period, kg", true),
+    F("harvest_water_fraction", "Water fraction of fresh harvest, 0 to 1", true), F("discharged_l", "Solution discharged over the period, L", true)],
+    example: { ppfd_umol_m2_s: 500, photoperiod_h: 16, lamp_efficacy_umol_per_j: 2.5, rue_g_per_mol: 0.59, growing_area_m2: 20 },
+    source: "Example: radiation use efficiency of 0.59 g per mol is the wheat value reported from NASA Biomass Production Chamber tests in NASA/TM-20205008832. The light level, photoperiod, lamp efficacy, and area are arbitrary." }
+};
+const LABELS = { o2_per_m2_g: ["Oxygen released per m2", "g"], co2_per_m2_g: ["Carbon dioxide taken up per m2", "g"], crew_o2_demand_kg: ["Crew oxygen demand", "kg"], crew_co2_output_kg: ["Crew carbon dioxide output", "kg"],
+  area_for_o2_m2: ["Area to meet oxygen demand", "m2"], area_for_co2_m2: ["Area to take up all carbon dioxide", "m2"], area_for_food_m2: ["Area to meet food demand", "m2"], o2_closure: ["Oxygen closure", "fraction"],
+  co2_removal_fraction: ["Carbon dioxide removed", "fraction"], food_closure: ["Food closure", "fraction"], tan_production_kg_day: ["TAN production", "kg"], effluent_tan_loss_kg_day: ["TAN lost in exchange water", "kg"],
+  biofilter_load_kg_day: ["TAN load on the biofilter", "kg"], biofilter_flow_l_day: ["Biofilter flow", "L"], biofilter_flow_m3_hour: ["Biofilter flow", "m3 per hour"], media_volume_m3: ["Biofilter media volume", "m3"],
+  tan_nitrified_kg_day: ["TAN nitrified", "kg"], nitrification_o2_kg_day: ["Oxygen for nitrification (stoichiometric)", "kg"], alkalinity_kg_caco3_day: ["Alkalinity consumed", "kg CaCO3"],
+  o2_demand_kg_day: ["Total oxygen demand", "kg"], o2_fish_kg_day: ["Oxygen used by fish", "kg"], co2_production_kg_day: ["Carbon dioxide produced", "kg"], tss_production_kg_day: ["Suspended solids produced", "kg dry"],
+  nitrate_n_mg_l: ["Steady-state nitrate-nitrogen", "mg/L"], nitrogen_released_g_day: ["Nitrogen released by fish", "g"], nitrogen_available_g_day: ["Nitrogen available to plants", "g"],
+  plant_uptake_g_m2_day: ["Plant nitrogen uptake per m2", "g"], area_for_balance_m2: ["Plant area that balances the fish", "m2"], feed_per_area_g_m2_day: ["Feed per plant area at balance", "g per m2"],
+  uptake_fraction: ["Available nitrogen taken up", "fraction"], nitrogen_surplus_g_day: ["Nitrogen surplus", "g"], dli_mol_m2_day: ["Daily light integral", "mol per m2"], energy_kwh_m2_day: ["Lighting energy per m2", "kWh"],
+  biomass_g_m2_day: ["Expected dry biomass per m2", "g"], biomass_g_per_kwh: ["Dry biomass per unit of lighting energy", "g per kWh"], energy_kwh_day: ["Lighting energy, whole area", "kWh"],
+  biomass_kg_day: ["Expected dry biomass, whole area", "kg"], harvest_water_l: ["Water leaving in the harvest", "L"], unaccounted_water_l: ["Water lost as vapor or leaks", "L"], water_per_kg_fresh: ["Make-up water per kg of fresh harvest", "L per kg"] };
+let current = "crew";
+const form = document.getElementById("f"), tabs = document.getElementById("tabs");
+function build() {
+  tabs.innerHTML = Object.keys(SYSTEMS).map(k => '<button role="tab" data-k="' + k + '" aria-selected="' + (k === current) + '">' + SYSTEMS[k].title + "</button>").join("");
+  form.innerHTML = SYSTEMS[current].fields.map(f => "<label>" + f.label + (f.opt ? " <small>(optional)</small>" : "") +
+    (f.options ? '<select name="' + f.name + '">' + f.options.map(o => "<option>" + o + "</option>").join("") + "</select>" : '<input name="' + f.name + '" type="number" step="any" min="0">') + "</label>").join("");
+  document.getElementById("source").textContent = SYSTEMS[current].source;
+  document.getElementById("out").innerHTML = ""; document.getElementById("error").textContent = "";
+}
+function read() { const o = {}; for (const el of form.elements) if (el.name) o[el.name] = el.tagName === "SELECT" ? el.value : (el.value === "" ? null : Number(el.value)); return o; }
+function calc() {
+  const err = document.getElementById("error"), out = document.getElementById("out"); err.textContent = ""; out.innerHTML = "";
+  let r; try { r = Designer[SYSTEMS[current].fn](read()); } catch (e) { err.textContent = e.message; return; }
+  const fmt = v => Math.abs(v) >= 100 ? v.toFixed(1) : v.toPrecision(4);
+  const rows = Object.keys(r).filter(k => k !== "warnings" && r[k] !== null && r[k] !== undefined && LABELS[k])
+    .map(k => "<tr><td>" + LABELS[k][0] + '</td><td class="num">' + fmt(r[k]) + "</td><td>" + LABELS[k][1] + "</td></tr>");
+  let html = "<h2>Balance</h2><table><thead><tr><th>Quantity</th><th>Value</th><th>Unit</th></tr></thead><tbody>" + rows.join("") + "</tbody></table>";
+  html += "<h2>Warnings</h2><ul class='warn'>" + (r.warnings.length ? r.warnings.map(w => "<li>" + w + "</li>").join("") : "<li>None.</li>") + "</ul>";
+  out.innerHTML = html;
+}
+tabs.addEventListener("click", e => { const k = e.target.dataset.k; if (k) { current = k; build(); } });
+document.getElementById("go").addEventListener("click", calc);
+document.getElementById("example").addEventListener("click", () => { const ex = SYSTEMS[current].example; for (const el of form.elements) if (el.name && el.tagName !== "SELECT") el.value = ex[el.name] ?? ""; calc(); });
+build();
+</script>
+</body>
+</html>
